@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Checkout – Kreasi UNU</title>
+
+<style>
+    body {
+        font-family: Arial, sans-serif;
+        margin: 20px;
+        background: #f3f3f3;
+    }
+    h2 { margin-bottom: 10px; }
+    .section {
+        background: white;
+        padding: 15px;
+        margin-bottom: 20px;
+        border-radius: 12px;
+        box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+    }
+    .cart-item {
+        display: flex;
+        justify-content: space-between;
+        padding: 8px 0;
+        border-bottom: 1px solid #ddd;
+    }
+    .input-row {
+        margin: 10px 0;
+        display: flex;
+        flex-direction: column;
+    }
+    input, select, textarea {
+        padding: 10px;
+        border-radius: 10px;
+        border: 1px solid #bbb;
+        font-size: 15px;
+    }
+    #confirm {
+        background: #28a745;
+        color: white;
+        padding: 15px;
+        border: none;
+        width: 100%;
+        border-radius: 12px;
+        font-size: 17px;
+        cursor: pointer;
+    }
+</style>
+</head>
+<body>
+
+<h2>Checkout</h2>
+
+<!-- RINGKASAN -->
+<div class="section">
+    <h3>Ringkasan Pesanan</h3>
+    <div id="order-summary"></div>
+    <p><b>Total: Rp <span id="total"></span></b></p>
+</div>
+
+<!-- DATA PEMBELI -->
+<div class="section">
+    <h3>Data Pembeli</h3>
+
+    <div class="input-row">
+        <label>Nama Lengkap</label>
+        <input id="nama" type="text" placeholder="Nama Anda">
+    </div>
+
+    <div class="input-row">
+        <label>Nomor WhatsApp</label>
+        <input id="wa" type="text" placeholder="08xxxx">
+    </div>
+</div>
+
+<!-- ALAMAT -->
+<div class="section">
+    <h3>Alamat Pengiriman</h3>
+
+    <!-- Provinsi otomatis -->
+    <div class="input-row">
+        <label>Provinsi</label>
+        <select id="provinsi" disabled>
+            <option value="33">Jawa Tengah</option>
+        </select>
+    </div>
+
+    <div class="input-row">
+        <label>Kabupaten / Kota</label>
+        <select id="kabupaten">
+            <option value="">Pilih Kabupaten/Kota</option>
+        </select>
+    </div>
+
+    <div class="input-row">
+        <label>Kecamatan</label>
+        <select id="kecamatan">
+            <option value="">Pilih Kecamatan</option>
+        </select>
+    </div>
+
+    <div class="input-row">
+        <label>Detail Alamat (No Rumah, RT/RW)</label>
+        <textarea id="detail" rows="2" placeholder="Contoh: Jl. Mawar No.12 RT 01 RW 03"></textarea>
+    </div>
+
+    <div class="input-row">
+        <label>Catatan (Opsional)</label>
+        <textarea id="catatan" rows="2" placeholder="Contoh: tolong bungkus rapi"></textarea>
+    </div>
+</div>
+
+<!-- METODE PEMBAYARAN -->
+<div class="section">
+    <h3>Metode Pembayaran</h3>
+    <select id="metode">
+        <option value="COD">COD (Bayar di tempat)</option>
+    </select>
+</div>
+
+<button id="confirm">Konfirmasi Pesanan</button>
+
+<script>
+/* =============================
+       RINGKASAN PESANAN
+============================= */
+const cart = JSON.parse(localStorage.getItem("checkout_cart")) || {};
+const summaryDiv = document.getElementById("order-summary");
+const totalSpan = document.getElementById("total");
+
+let total = 0;
+for (let key in cart) {
+    const item = cart[key];
+    summaryDiv.innerHTML += `
+        <div class="cart-item">
+            <span>${item.name} x ${item.qty}</span>
+            <span>Rp ${item.price * item.qty}</span>
+        </div>
+    `;
+    total += item.price * item.qty;
+}
+totalSpan.textContent = total;
+
+/* =============================
+     API WILAYAH INDONESIA
+============================= */
+const API = "https://www.emsifa.com/api-wilayah-indonesia/api";
+
+const provinsi = document.getElementById("provinsi");
+const kabupaten = document.getElementById("kabupaten");
+const kecamatan = document.getElementById("kecamatan");
+
+// Provinsi otomatis = Jawa Tengah (id: 33)
+const provID = 33;
+
+// Load kabupaten Jawa Tengah otomatis
+fetch(`${API}/regencies/${provID}.json`)
+    .then(res => res.json())
+    .then(data => {
+        kabupaten.innerHTML = `<option value="">Pilih Kabupaten/Kota</option>`;
+        data.forEach(k => {
+            kabupaten.innerHTML += `<option value="${k.id}">${k.name}</option>`;
+        });
+    });
+
+// Kabupaten → Kecamatan
+kabupaten.addEventListener("change", () => {
+    kecamatan.innerHTML = `<option>Memuat...</option>`;
+
+    fetch(`${API}/districts/${kabupaten.value}.json`)
+        .then(res => res.json())
+        .then(data => {
+            kecamatan.innerHTML = `<option value="">Pilih Kecamatan</option>`;
+            data.forEach(c => {
+                kecamatan.innerHTML += `<option value="${c.id}">${c.name}</option>`;
+            });
+        });
+});
+
+/* =============================
+       KONFIRMASI PESANAN
+============================= */
+document.getElementById("confirm").addEventListener("click", () => {
+
+    const nama = document.getElementById("nama").value.trim();
+    const wa = document.getElementById("wa").value.trim();
+    const detail = document.getElementById("detail").value.trim();
+    const catatan = document.getElementById("catatan").value.trim();
+    const metode = "COD";
+
+    if (!nama || !wa || !detail || !kabupaten.value || !kecamatan.value) {
+        alert("Harap lengkapi semua data pembeli & alamat!");
+        return;
+    }
+
+    const alamatLengkap =
+        `${kecamatan.selectedOptions[0].text}, ${kabupaten.selectedOptions[0].text}, Jawa Tengah, Indonesia — ${detail}`;
+
+    let message = 
+`Halo, saya ingin memesan:
+
+${Object.values(cart).map(i => `• ${i.name} x ${i.qty} = Rp ${i.qty * i.price}`).join("\n")}
+
+Total: Rp ${total}
+
+Nama: ${nama}
+WA: ${wa}
+Alamat: ${alamatLengkap}
+Catatan: ${catatan || "-"}
+Metode Pembayaran: COD
+`;
+
+    const encoded = encodeURIComponent(message);
+
+    const whatsappNumber = "6283822176544"; // ubah nomor toko kamu
+
+    window.location.href = `https://wa.me/${whatsappNumber}?text=${encoded}`;
+});
+</script>
+
+</body>
+</html>
